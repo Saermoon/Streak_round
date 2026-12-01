@@ -1,0 +1,1908 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Стрик-раунд — Telegram Mini App</title>
+  <!-- Официальный скрипт Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Tailwind CSS для адаптивной раскладки -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --tg-safe-top: env(safe-area-inset-top, 0px);
+      --tg-safe-bottom: env(safe-area-inset-bottom, 0px);
+      --app-vh: 100dvh;
+    }
+
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #090c12;
+      color: #f8fafc;
+      margin: 0;
+      min-height: var(--app-vh);
+      padding-top: var(--tg-safe-top);
+      padding-bottom: var(--tg-safe-bottom);
+      overflow-x: hidden;
+    }
+
+    /* Анимация встряски при срыве стрика */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      15% { transform: translateX(-8px) rotate(-1deg); }
+      30% { transform: translateX(8px) rotate(1deg); }
+      45% { transform: translateX(-6px) rotate(-0.7deg); }
+      60% { transform: translateX(6px) rotate(0.7deg); }
+      75% { transform: translateX(-3px); }
+      90% { transform: translateX(3px); }
+    }
+
+    .animate-shake {
+      animation: shake 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    /* Анимация всплеска счётчика серии */
+    @keyframes streakPop {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.26); }
+      70% { transform: scale(0.95); }
+      100% { transform: scale(1); }
+    }
+
+    .animate-streak-pop {
+      animation: streakPop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    /* Плавное появление записи в журнале событий */
+    @keyframes slideInEvent {
+      0% { opacity: 0; transform: translateY(-8px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .animate-event-in {
+      animation: slideInEvent 0.28s ease-out both;
+    }
+
+    /* Вспышка экрана при исходе хода и спасении */
+    @keyframes flashFade {
+      0% { opacity: 0.42; }
+      100% { opacity: 0; }
+    }
+
+    .flash-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      opacity: 0;
+    }
+
+    .flash-success {
+      background: radial-gradient(circle at center, rgba(16, 185, 129, 0.35), transparent 72%);
+      animation: flashFade 0.4s ease-out forwards;
+    }
+
+    .flash-crit {
+      background: radial-gradient(circle at center, rgba(217, 70, 239, 0.4), transparent 72%);
+      animation: flashFade 0.45s ease-out forwards;
+    }
+
+    .flash-fail {
+      background: radial-gradient(circle at center, rgba(239, 68, 68, 0.46), transparent 72%);
+      animation: flashFade 0.48s ease-out forwards;
+    }
+
+    .flash-star {
+      background: radial-gradient(circle at center, rgba(250, 204, 21, 0.42), transparent 72%);
+      animation: flashFade 0.48s ease-out forwards;
+    }
+
+    /* Высококонтрастная светлая тема */
+    body.light-theme {
+      background-color: #e2e8f0;
+      color: #0f172a;
+    }
+
+    body.light-theme #appShell {
+      background-color: #f8fafc;
+      border-color: #cbd5e1;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16);
+    }
+
+    body.light-theme header {
+      background-color: #ffffff;
+      border-color: #cbd5e1;
+    }
+
+    body.light-theme .surface-card {
+      background-color: #ffffff;
+      border-color: #cbd5e1;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+
+    body.light-theme .surface-header {
+      background: linear-gradient(to bottom, #f1f5f9, #e2e8f0);
+      border-color: #cbd5e1;
+    }
+
+    body.light-theme .sub-pill {
+      background-color: #e2e8f0;
+      color: #1e293b;
+    }
+
+    body.light-theme .icon-btn,
+    body.light-theme .secondary-btn {
+      background-color: #ffffff !important;
+      color: #0f172a !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    body.light-theme .icon-btn:hover,
+    body.light-theme .secondary-btn:hover {
+      background-color: #f1f5f9 !important;
+    }
+
+    body.light-theme #btnSafe {
+      background: linear-gradient(to right, #dcfce7, #d1fae5);
+      border-color: #10b981;
+      color: #064e3b;
+    }
+
+    body.light-theme #btnRisk {
+      background: linear-gradient(to right, #fef3c7, #ffedd5);
+      border-color: #f59e0b;
+      color: #78350f;
+    }
+
+    body.light-theme #btnBlind {
+      background: linear-gradient(to right, #fae8ff, #ede9fe);
+      border-color: #a855f7;
+      color: #4c1d95;
+    }
+
+    body.light-theme #loseView {
+      background-color: #fee2e2;
+      border-color: #f87171;
+    }
+
+    body.light-theme #starConfirmPanel {
+      background-color: #fef3c7;
+      border-color: #f59e0b;
+    }
+
+    body.light-theme #top30DrawerPanel,
+    body.light-theme #settingsScreen,
+    body.light-theme #guideModalBackdrop > div {
+      background-color: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+
+    body.light-theme #top30DrawerPanel > div:first-child,
+    body.light-theme #settingsScreen > div:first-child,
+    body.light-theme #guideModalHeader {
+      background-color: #ffffff;
+      border-color: #cbd5e1;
+    }
+
+    body.light-theme #pinnedPlayerCard {
+      background-color: #e0f2fe;
+      border-color: #7dd3fc;
+    }
+
+    body.light-theme [class*="text-white"] {
+      color: #0f172a !important;
+    }
+
+    body.light-theme [class*="text-slate-200"],
+    body.light-theme [class*="text-slate-300"] {
+      color: #1e293b !important;
+    }
+
+    body.light-theme [class*="text-slate-400"],
+    body.light-theme [class*="text-slate-500"] {
+      color: #475569 !important;
+    }
+
+    body.light-theme [class*="text-sky-"] {
+      color: #0369a1 !important;
+    }
+
+    body.light-theme [class*="text-emerald-"] {
+      color: #047857 !important;
+    }
+
+    body.light-theme [class*="text-amber-"] {
+      color: #92400e !important;
+    }
+
+    body.light-theme [class*="text-rose-"],
+    body.light-theme [class*="text-pink-"] {
+      color: #9f1239 !important;
+    }
+
+    body.light-theme [class*="text-fuchsia-"],
+    body.light-theme [class*="text-purple-"] {
+      color: #6b21a8 !important;
+    }
+
+    body.light-theme #btnSafe [class*="bg-emerald-500"],
+    body.light-theme #btnRisk [class*="bg-amber-500"],
+    body.light-theme #btnBlind [class*="bg-fuchsia-500"],
+    body.light-theme #top5List [class*="bg-amber-400"],
+    body.light-theme #top30List [class*="bg-amber-400"],
+    body.light-theme #pinnedPlayerCard [class*="bg-amber-400"] {
+      background-color: #ffffff !important;
+      border-color: #94a3b8 !important;
+    }
+
+    body.light-theme #eventLog > div {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    body.light-theme #eventLog > div span:last-child {
+      background-color: #e2e8f0 !important;
+      color: #0f172a !important;
+    }
+
+    body.light-theme #confirmStarPayBtn,
+    body.light-theme #saveStreakBtn {
+      color: #0f172a !important;
+    }
+
+    body.light-theme .custom-scroll::-webkit-scrollbar-track {
+      background: #e2e8f0;
+    }
+
+    body.light-theme .custom-scroll::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+    }
+
+    /* Аккуратный скроллбар */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.25);
+      border-radius: 9999px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 selection:bg-sky-400 selection:text-slate-950">
+  <!-- Экранная вспышка при действиях -->
+  <div id="flashLayer" class="flash-overlay"></div>
+
+  <!-- Мобильный контейнер Telegram Mini App -->
+  <div id="appShell" class="w-full max-w-md rounded-3xl bg-[#131822] border border-slate-800/90 shadow-2xl shadow-black/80 overflow-hidden flex flex-col min-h-[640px] max-h-[92dvh] relative">
+
+    <!-- Верхняя шапка Mini App -->
+    <header class="px-3.5 py-3 bg-[#0f131b] border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-base shrink-0 shadow-md shadow-sky-500/20">
+          🔥
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">Стрик-раунд</h1>
+            <span id="modeBadgeHeader" class="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md bg-sky-500/15 text-sky-300 border border-sky-400/25">
+              Стандарт
+            </span>
+            <span id="tgEnvBadge" class="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
+              TG SDK
+            </span>
+          </div>
+          <p id="playerIdentitySubline" class="text-[11px] text-slate-400 truncate">Игрок: Ты • Очки 💎 — тай-брейк</p>
+        </div>
+      </div>
+
+      <!-- Индикатор жизни, гайд по TG, настройки и звук -->
+      <div class="flex items-center gap-1 shrink-0">
+        <div
+          id="headerLifeBadge"
+          class="px-2 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-extrabold flex items-center gap-1"
+          title="1 бесплатная жизнь на заход (работает на стрике 1–14 в Стандартном режиме)"
+        >
+          <span>❤️</span>
+          <span id="headerLifeCount">1/1</span>
+        </div>
+
+        <button
+          id="openGuideBtn"
+          type="button"
+          aria-label="Как залить в TG"
+          title="Как залить в Telegram"
+          class="icon-btn px-2 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-sky-300 transition border border-slate-700/70 text-[11px] font-extrabold"
+        >
+          TG
+        </button>
+
+        <button
+          id="openSettingsBtn"
+          type="button"
+          aria-label="Настройки"
+          title="Настройки"
+          class="icon-btn p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-slate-200 transition border border-slate-700/70 text-xs font-semibold"
+        >
+          ⚙️
+        </button>
+
+        <button
+          id="soundToggleBtn"
+          type="button"
+          aria-label="Переключить звук"
+          title="Звуковые эффекты"
+          class="icon-btn p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 text-slate-200 transition border border-slate-700/70 text-xs font-semibold"
+        >
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- ЭКРАН 1: ГЛАВНЫЙ ИГРОВОЙ ЭКРАН                            -->
+    <!-- ========================================================= -->
+    <div id="mainScreen" class="flex-1 flex flex-col justify-between overflow-y-auto custom-scroll">
+      <!-- Блок показателей: Текущий стрик, Рекорд и Сумма очков -->
+      <section class="surface-header p-3.5 sm:p-4 bg-gradient-to-b from-[#171e2b] to-[#131822] border-b border-slate-800/80 space-y-3">
+        <!-- Главный счётчик текущего стрика -->
+        <div class="surface-card rounded-2xl bg-[#0d1118] border border-sky-500/25 p-3.5 relative overflow-hidden">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-sky-400">Текущий стрик</span>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="testStreak15Btn"
+                type="button"
+                title="Быстро задать серию 15 для проверки порога Stars и топа"
+                class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 active:scale-95 text-amber-300 border border-amber-400/30 transition"
+              >
+                ⚡ Стрик 15
+              </button>
+              <span id="streakRuleTag" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/25">
+                ❤️ Спасёт до 14 стрика
+              </span>
+            </div>
+          </div>
+
+          <div class="mt-1.5 flex items-baseline justify-between">
+            <div class="flex items-baseline gap-2">
+              <span id="streakValue" class="text-4xl sm:text-5xl font-black text-white tabular-nums tracking-tight inline-block">0</span>
+              <span class="text-xs sm:text-sm font-bold text-slate-400">подряд</span>
+            </div>
+            <span id="roundNumberBadge" class="text-xs font-semibold text-slate-500">Ход #1</span>
+          </div>
+
+          <!-- Прогресс-бар до порога Stars (15 стрик) -->
+          <div class="mt-3 space-y-1">
+            <div class="flex items-center justify-between text-[10px] font-semibold text-slate-400">
+              <span id="milestoneLabel">До порога Stars (15): осталось 15</span>
+              <span id="milestonePercent" class="text-amber-300">0%</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="milestoneBar" class="h-full rounded-full bg-gradient-to-r from-sky-400 via-indigo-400 to-amber-400 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Мини-карточки: Личный рекорд и Сумма очков -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="surface-card rounded-2xl bg-[#0d1118] border border-amber-400/25 p-2.5 flex items-center justify-between">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-amber-300/90">Личный рекорд</p>
+              <p id="bestValue" class="text-2xl font-black text-amber-300 tabular-nums mt-0.5">0</p>
+            </div>
+            <span class="text-xl">🏆</span>
+          </div>
+
+          <div class="surface-card rounded-2xl bg-[#0d1118] border border-emerald-400/25 p-2.5 flex items-center justify-between">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-300/90">Сумма очков</p>
+              <p id="totalPointsValue" class="text-2xl font-black text-emerald-300 tabular-nums mt-0.5">0</p>
+            </div>
+            <span class="text-xl">💎</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Игровая зона: лента событий + кнопки хода или экран срыва -->
+      <main class="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3.5">
+        <!-- Интерактивная лента событий/карточек раунда -->
+        <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800/90 p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ход игры</span>
+            <span id="lastActionPill" class="sub-pill text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">Готов к старту</span>
+          </div>
+          <div id="eventLog" class="max-h-28 overflow-y-auto custom-scroll space-y-1.5 pr-1">
+            <!-- Карточки событий рендерятся через JS -->
+          </div>
+        </div>
+
+        <!-- Вариант А: Три кнопки выбора хода -->
+        <div id="activeRoundView" class="space-y-2.5">
+          <button
+            id="btnSafe"
+            type="button"
+            class="w-full text-left p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-teal-500/10 hover:from-emerald-500/25 hover:to-teal-500/20 border border-emerald-500/35 active:scale-[0.985] transition flex items-center justify-between gap-3 group"
+          >
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-base">🛡</span>
+                <span class="font-extrabold text-sm text-emerald-200 group-hover:text-white transition">Безопасно (+1)</span>
+              </div>
+              <p id="safeDesc" class="text-[11px] text-slate-300/85 truncate">Надёжный шаг (85% успех), но есть редкая ловушка</p>
+            </div>
+            <span class="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 font-black text-xs shrink-0 border border-emerald-400/25">
+              +1
+            </span>
+          </button>
+
+          <button
+            id="btnRisk"
+            type="button"
+            class="w-full text-left p-3 rounded-2xl bg-gradient-to-r from-amber-500/15 to-orange-500/10 hover:from-amber-500/25 hover:to-orange-500/20 border border-amber-500/35 active:scale-[0.985] transition flex items-center justify-between gap-3 group"
+          >
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-base">🎲</span>
+                <span class="font-extrabold text-sm text-amber-200 group-hover:text-white transition">Риск (50/50 на +2)</span>
+              </div>
+              <p class="text-[11px] text-slate-300/85 truncate">Половина на половину: мощный рывок или срыв</p>
+            </div>
+            <span class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 font-black text-xs shrink-0 border border-amber-400/25">
+              +2 / 💥
+            </span>
+          </button>
+
+          <button
+            id="btnBlind"
+            type="button"
+            class="w-full text-left p-3 rounded-2xl bg-gradient-to-r from-fuchsia-500/15 via-purple-500/15 to-indigo-500/10 hover:from-fuchsia-500/25 hover:to-indigo-500/20 border border-fuchsia-500/35 active:scale-[0.985] transition flex items-center justify-between gap-3 group"
+          >
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-base">⚡</span>
+                <span class="font-extrabold text-sm text-fuchsia-200 group-hover:text-white transition">Слепой выбор (рандом до +3)</span>
+              </div>
+              <p class="text-[11px] text-slate-300/85 truncate">Чистый рандом: крит +3/+4, шаг +1/+2 или срыв</p>
+            </div>
+            <span class="px-2.5 py-1.5 rounded-xl bg-fuchsia-500/20 text-fuchsia-300 font-black text-xs shrink-0 border border-fuchsia-400/25">
+              до +3
+            </span>
+          </button>
+        </div>
+
+        <!-- Вариант Б: Экран срыва стрика -->
+        <div id="loseView" class="hidden rounded-2xl bg-rose-950/35 border border-rose-500/40 p-3.5 space-y-3 text-center">
+          <div class="flex items-center justify-center gap-2">
+            <span class="text-2xl">💥</span>
+            <h2 id="loseTitle" class="text-base sm:text-lg font-black text-white">Стрик сорван!</h2>
+          </div>
+
+          <p id="loseReason" class="text-xs text-rose-200/90 leading-relaxed">
+            Не повезло на очередном шаге.
+          </p>
+
+          <!-- Окно подтверждения оплаты Stars -->
+          <div id="starConfirmPanel" class="hidden rounded-xl bg-amber-500/15 border border-amber-400/35 p-3 space-y-2.5 text-left">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-amber-200">⭐ Telegram Stars</span>
+              <span id="confirmStarCostBadge" class="text-xs font-black text-amber-300">5 Stars</span>
+            </div>
+            <p class="text-[11px] text-slate-300">
+              Подтвердить оплату <b id="confirmStarCostText" class="text-amber-200">5 Stars</b>, чтобы восстановить стрик <b id="confirmStreakNum" class="text-white">15</b> и продолжить заход?
+            </p>
+            <div class="grid grid-cols-2 gap-2 pt-0.5">
+              <button
+                id="confirmStarPayBtn"
+                type="button"
+                class="py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-black text-xs transition"
+              >
+                Подтвердить ⭐
+              </button>
+              <button
+                id="cancelStarPayBtn"
+                type="button"
+                class="secondary-btn py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-xs border border-slate-700 transition"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+
+          <!-- Основные кнопки действия при срыве -->
+          <div id="loseActionButtons" class="space-y-2">
+            <button
+              id="freeLifeBtn"
+              type="button"
+              class="hidden w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-rose-500 via-pink-500 to-orange-500 hover:brightness-105 active:scale-[0.985] text-white font-black text-xs sm:text-sm shadow-lg shadow-rose-500/25 transition flex items-center justify-center gap-2"
+            >
+              <span>❤️ Использовать бесплатную жизнь (1/1)</span>
+            </button>
+
+            <button
+              id="saveStreakBtn"
+              type="button"
+              class="hidden w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 hover:brightness-105 active:scale-[0.985] text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-500/25 transition flex items-center justify-center gap-2"
+            >
+              <span id="saveStreakBtnLabel">Спасти серию за 5 Stars ⭐</span>
+            </button>
+
+            <button
+              id="restartBtn"
+              type="button"
+              class="secondary-btn w-full py-2.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.985] text-white font-bold text-xs sm:text-sm border border-slate-700 transition"
+            >
+              🔄 Начать заново
+            </button>
+          </div>
+        </div>
+
+        <!-- Блок «Топ-5 серий» прямо на главном экране -->
+        <section class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800/90 p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-sm">🏆</span>
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-200">Топ-5 серий</h3>
+            </div>
+            <button
+              id="openTop30Btn"
+              type="button"
+              class="px-2.5 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 active:scale-95 text-sky-300 border border-sky-400/30 text-xs font-extrabold transition"
+            >
+              Топ 30 серий →
+            </button>
+          </div>
+
+          <div id="top5List" class="space-y-1.5">
+            <!-- Рендерится из единого рейтинга -->
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ВЫДВИЖНОЙ ЯЩИК / МОДАЛКА «ТОП-30 СЕРИЙ»                    -->
+    <!-- ========================================================= -->
+    <div id="top30DrawerBackdrop" class="hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-xs flex justify-end sm:justify-center items-end sm:items-center p-0 sm:p-3">
+      <div id="top30DrawerPanel" class="w-full max-w-md h-[88dvh] sm:h-[82dvh] rounded-t-3xl sm:rounded-3xl bg-[#131822] border border-slate-800 shadow-2xl flex flex-col overflow-hidden">
+        <div class="px-4 py-3 bg-[#171e2b] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <button
+            id="backToGameBtn"
+            type="button"
+            class="secondary-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white text-xs font-extrabold border border-slate-700 transition"
+          >
+            ← В игру
+          </button>
+
+          <div class="text-right">
+            <h2 class="text-sm font-black text-white">Топ-30 серий</h2>
+            <p class="text-[11px] text-slate-400">При равной серии выше тот, у кого больше 💎 очков</p>
+          </div>
+        </div>
+
+        <!-- Закреплённая строка текущего игрока -->
+        <div id="pinnedPlayerCard" class="px-3.5 py-2.5 bg-sky-500/10 border-b border-sky-400/25 shrink-0">
+          <!-- Рендерится через JS -->
+        </div>
+
+        <!-- Прокручиваемый список из 30 позиций -->
+        <div id="top30List" class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-1.5">
+          <!-- Рендерится через JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- ЭКРАН НАСТРОЕК (ТЕМА, РЕЖИМ ИГРЫ И ОПЦИИ)                 -->
+    <!-- ========================================================= -->
+    <div id="settingsScreen" class="hidden flex-1 flex flex-col overflow-y-auto custom-scroll bg-[#131822]">
+      <div class="px-4 py-3 bg-[#171e2b] border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <button
+          id="backFromSettingsBtn"
+          type="button"
+          class="secondary-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white text-xs font-extrabold border border-slate-700 transition"
+        >
+          ← В игру
+        </button>
+
+        <div class="text-right">
+          <h2 class="text-sm font-black text-white">Настройки</h2>
+          <p class="text-[11px] text-slate-400">Оформление, сложность и профиль</p>
+        </div>
+      </div>
+
+      <div class="p-4 space-y-4">
+        <!-- Профиль игрока -->
+        <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800/90 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Профиль игрока</span>
+            <span id="profileSourceBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300">Локальный</span>
+          </div>
+          <div class="flex gap-2">
+            <input
+              id="customNameInput"
+              type="text"
+              maxlength="24"
+              placeholder="Твоё имя в топе"
+              class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-semibold text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+            />
+            <button
+              id="saveNameBtn"
+              type="button"
+              class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 text-xs font-black transition"
+            >
+              OK
+            </button>
+          </div>
+          <p id="profileMetaText" class="text-[11px] text-slate-400">
+            В Telegram имя и ID подтягиваются автоматически из initDataUnsafe.user.
+          </p>
+        </div>
+
+        <!-- Тема оформления -->
+        <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800/90 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Тема оформления</span>
+            <span id="currentThemeLabel" class="text-[11px] font-bold text-sky-400">Тёмная</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              id="themeDarkBtn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl border text-xs font-black transition active:scale-95"
+            >
+              🌙 Тёмная
+            </button>
+            <button
+              id="themeLightBtn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl border text-xs font-black transition active:scale-95"
+            >
+              ☀️ Светлая
+            </button>
+          </div>
+        </div>
+
+        <!-- Режим сложности: Стандарт или Хардкор -->
+        <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800/90 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Режим игры</span>
+            <span id="currentModeLabel" class="text-[11px] font-bold text-emerald-400">Стандарт</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              id="modeStandardBtn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl border text-xs font-black transition active:scale-95"
+            >
+              ⚖️ Стандарт
+            </button>
+            <button
+              id="modeHardcoreBtn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl border text-xs font-black transition active:scale-95"
+            >
+              💀 Хардкор
+            </button>
+          </div>
+          <p id="modeDescriptionBox" class="text-[11px] text-slate-400 leading-relaxed">
+            Стандарт: есть 1 бесплатная жизнь до 14 стрика, обычные шансы ловушек и x1 очков 💎.
+          </p>
+        </div>
+
+        <!-- Дополнительные опции и счётчик тестовых Stars -->
+        <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800/90 p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Дополнительно</span>
+            <span id="testStarsSpentBadge" class="text-[11px] font-black text-amber-300">Тест Stars: 0 ⭐</span>
+          </div>
+
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <p class="text-xs font-bold text-white">Виброотклик (Haptic)</p>
+              <p class="text-[11px] text-slate-400">Вибрация Telegram WebApp при ходах и срывах</p>
+            </div>
+            <input id="hapticToggleInput" type="checkbox" class="w-4 h-4 accent-sky-400 rounded" />
+          </label>
+
+          <label class="flex items-center justify-between gap-3 cursor-pointer pt-2 border-t border-slate-800/80">
+            <div>
+              <p class="text-xs font-bold text-white">Счётчик тестовых Stars в логе</p>
+              <p class="text-[11px] text-slate-400">Фиксировать симулированные траты Stars за заход</p>
+            </div>
+            <input id="starCounterToggleInput" type="checkbox" class="w-4 h-4 accent-amber-400 rounded" />
+          </label>
+        </div>
+
+        <!-- Справка по очкам 💎 и ценам спасения -->
+        <div class="surface-card rounded-2xl bg-[#0d1118] border border-amber-400/25 p-3.5 space-y-2">
+          <p class="text-xs font-extrabold text-amber-300">💎 Очки и спасение за Stars</p>
+          <p class="text-[11px] text-slate-300/90 leading-relaxed">
+            • <b>Очки 💎</b> — сумма всех успешных шагов за всё время. Решают спор при равном рекорде серии.<br />
+            • Стрик <b>1–14</b>: 1 бесплатная жизнь (в Стандартном режиме).<br />
+            • Стрик <b>15–24</b>: спасение за <b>5 Stars</b>.<br />
+            • Стрик <b>25+</b>: спасение за <b>10 Stars</b>.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- МОДАЛКА «КАК ЗАЛИТЬ В TG»                                 -->
+    <!-- ========================================================= -->
+    <div id="guideModalBackdrop" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3">
+      <div class="w-full max-w-md rounded-3xl bg-[#131822] border border-slate-700/90 shadow-2xl overflow-hidden max-h-[85dvh] flex flex-col">
+        <div id="guideModalHeader" class="px-4 py-3 bg-[#171e2b] border-b border-slate-800 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-base">🚀</span>
+            <h2 class="text-sm font-black text-white">Как залить в TG</h2>
+          </div>
+          <button
+            id="closeGuideBtn"
+            type="button"
+            class="secondary-btn px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-extrabold text-white border border-slate-700"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="p-4 overflow-y-auto custom-scroll space-y-3 text-xs leading-relaxed text-slate-300">
+          <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800 p-3 space-y-1">
+            <p class="font-extrabold text-sky-300">1. Хостинг по HTTPS (GitHub Pages / Vercel / Cloudflare Pages)</p>
+            <p>
+              Загрузи этот файл как <code class="px-1 py-0.5 rounded bg-slate-800 text-amber-300">index.html</code> в репозиторий или проект на <b>GitHub Pages</b>, <b>Vercel</b> либо <b>Cloudflare Pages</b>, чтобы получить защищённую ссылку вида <code class="px-1 py-0.5 rounded bg-slate-800 text-sky-300">https://...</code>.
+            </p>
+          </div>
+
+          <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800 p-3 space-y-1">
+            <p class="font-extrabold text-emerald-300">2. Создание бота в @BotFather</p>
+            <p>
+              Открой <b>@BotFather</b> в Telegram, отправь <code class="px-1 py-0.5 rounded bg-slate-800 text-white">/newbot</code>, задай отображаемое имя и username бота (оканчивается на <code class="px-1 py-0.5 rounded bg-slate-800 text-white">bot</code>) и сохрани выданный токен.
+            </p>
+          </div>
+
+          <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800 p-3 space-y-1">
+            <p class="font-extrabold text-amber-300">3. Привязка Mini App и кнопки меню через @BotFather</p>
+            <p>
+              • Отправь <code class="px-1 py-0.5 rounded bg-slate-800 text-white">/newapp</code>, выбери своего бота, укажи название, описание, иконку (или <code class="px-1 py-0.5 rounded bg-slate-800 text-white">/emptygif</code>), вставь HTTPS-URL и задай короткое имя приложения.<br />
+              • Отправь <code class="px-1 py-0.5 rounded bg-slate-800 text-white">/setmenubutton</code>, чтобы добавить кнопку запуска Mini App прямо в чат с ботом.
+            </p>
+          </div>
+
+          <div class="surface-card rounded-2xl bg-[#0d1118] border border-slate-800 p-3 space-y-1">
+            <p class="font-extrabold text-fuchsia-300">4. Подключение бэкенда и оплата Telegram Stars (XTR)</p>
+            <p>
+              Укажи <code class="px-1 py-0.5 rounded bg-slate-800 text-amber-300">window.STREAK_API_URL</code> для синхронизации рейтинга и создания счёта <code class="px-1 py-0.5 rounded bg-slate-800 text-white">XTR</code> (5 ⭐ за 15–24 серию, 10 ⭐ за 25+), который откроется через <code class="px-1 py-0.5 rounded bg-slate-800 text-white">tg.openInvoice()</code>. Без бэкенда автоматически работает локальная симуляция Stars.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'streak_round_tg_miniapp_v1';
+      const USE_MOCK_PLAYERS_FALLBACK = true;
+
+      // Опциональный URL бэкенда для синхронизации рейтинга и создания инвойсов Telegram Stars
+      const API_BASE_URL =
+        typeof window.STREAK_API_URL === 'string' && window.STREAK_API_URL.trim()
+          ? window.STREAK_API_URL.trim().replace(/\/+$/, '')
+          : '';
+
+      // Инициализация Telegram WebApp SDK
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      const hasTgInitData = Boolean(tg && typeof tg.initData === 'string' && tg.initData.length > 0);
+      const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+      const isInsideTelegram = Boolean(tg && (hasTgInitData || tgUser));
+
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+        } catch (err) {
+          // Игнорируем ограничения клиента при запуске
+        }
+      }
+
+      // Демонстрационный пул игроков для Топ-5 и Топ-30 до подключения сервера
+      const MOCK_PLAYERS = [
+        { id: 'p1', name: 'Саня', bestStreak: 29, totalPoints: 64 },
+        { id: 'p2', name: 'nox', bestStreak: 26, totalPoints: 58 },
+        { id: 'p3', name: ')', bestStreak: 24, totalPoints: 52 },
+        { id: 'p4', name: 'Катя', bestStreak: 22, totalPoints: 49 },
+        { id: 'p5', name: 'kuro', bestStreak: 21, totalPoints: 45 },
+        { id: 'p6', name: '.', bestStreak: 19, totalPoints: 44 },
+        { id: 'p7', name: 'Макс', bestStreak: 19, totalPoints: 39 },
+        { id: 'p8', name: 'vortex', bestStreak: 18, totalPoints: 41 },
+        { id: 'p9', name: '—', bestStreak: 17, totalPoints: 38 },
+        { id: 'p10', name: 'Лера', bestStreak: 16, totalPoints: 36 },
+        { id: 'p11', name: 'dante', bestStreak: 16, totalPoints: 32 },
+        { id: 'p12', name: '?', bestStreak: 15, totalPoints: 34 },
+        { id: 'p13', name: 'Рома', bestStreak: 15, totalPoints: 30 },
+        { id: 'p14', name: 'mira', bestStreak: 14, totalPoints: 29 },
+        { id: 'p15', name: ')', bestStreak: 14, totalPoints: 27 },
+        { id: 'p16', name: 'Илья', bestStreak: 13, totalPoints: 28 },
+        { id: 'p17', name: 'falk', bestStreak: 13, totalPoints: 25 },
+        { id: 'p18', name: 'Аня', bestStreak: 12, totalPoints: 26 },
+        { id: 'p19', name: 'zxc', bestStreak: 12, totalPoints: 22 },
+        { id: 'p20', name: 'Кирилл', bestStreak: 11, totalPoints: 24 },
+        { id: 'p21', name: 'elys', bestStreak: 11, totalPoints: 20 },
+        { id: 'p22', name: '.', bestStreak: 10, totalPoints: 21 },
+        { id: 'p23', name: 'Полина', bestStreak: 10, totalPoints: 19 },
+        { id: 'p24', name: 'reid', bestStreak: 9, totalPoints: 18 },
+        { id: 'p25', name: 'Тёма', bestStreak: 9, totalPoints: 16 },
+        { id: 'p26', name: '—', bestStreak: 8, totalPoints: 17 },
+        { id: 'p27', name: 'Соня', bestStreak: 8, totalPoints: 14 },
+        { id: 'p28', name: 'juno', bestStreak: 7, totalPoints: 15 },
+        { id: 'p29', name: 'Денис', bestStreak: 7, totalPoints: 12 },
+        { id: 'p30', name: '?', bestStreak: 6, totalPoints: 13 },
+        { id: 'p31', name: 'Вера', bestStreak: 6, totalPoints: 10 },
+        { id: 'p32', name: 'soren', bestStreak: 5, totalPoints: 11 },
+        { id: 'p33', name: 'Марк', bestStreak: 5, totalPoints: 9 },
+        { id: 'p34', name: ')', bestStreak: 4, totalPoints: 8 },
+        { id: 'p35', name: 'Оля', bestStreak: 3, totalPoints: 6 }
+      ];
+
+      let realPlayersOverride = null;
+
+      window.setRealLeaderboardPlayers = function (playersArray) {
+        if (Array.isArray(playersArray)) {
+          realPlayersOverride = playersArray;
+          renderLeaderboards();
+        }
+      };
+
+      const defaultLightFromTg = tg && tg.colorScheme === 'light';
+
+      const DEFAULT_STATE = {
+        streak: 0,
+        bestStreak: 0,
+        totalPoints: 0,
+        savedStreak: 0,
+        roundsPlayed: 0,
+        hasFreeLife: true,
+        soundEnabled: true,
+        lightTheme: Boolean(defaultLightFromTg),
+        hardcoreMode: false,
+        hapticEnabled: true,
+        trackTestStars: true,
+        testStarsSpent: 0,
+        customPlayerName: 'Ты',
+        isLost: false,
+        lastFailReason: '',
+        logs: [
+          {
+            text: 'Заход начат! У тебя есть 1 бесплатная жизнь на срыв до 14 стрика включительно.',
+            tone: 'neutral',
+            badge: 'СТАРТ'
+          }
+        ]
+      };
+
+      let state = loadState();
+      let audioCtx = null;
+      let isStarConfirmOpen = false;
+      let isPayingStars = false;
+
+      // DOM-элементы
+      const appShell = document.getElementById('appShell');
+      const flashLayer = document.getElementById('flashLayer');
+      const mainScreen = document.getElementById('mainScreen');
+      const top30DrawerBackdrop = document.getElementById('top30DrawerBackdrop');
+      const settingsScreen = document.getElementById('settingsScreen');
+
+      const guideModalBackdrop = document.getElementById('guideModalBackdrop');
+      const openGuideBtn = document.getElementById('openGuideBtn');
+      const closeGuideBtn = document.getElementById('closeGuideBtn');
+
+      const modeBadgeHeader = document.getElementById('modeBadgeHeader');
+      const tgEnvBadge = document.getElementById('tgEnvBadge');
+      const playerIdentitySubline = document.getElementById('playerIdentitySubline');
+      const headerLifeBadge = document.getElementById('headerLifeBadge');
+      const headerLifeCount = document.getElementById('headerLifeCount');
+      const openSettingsBtn = document.getElementById('openSettingsBtn');
+      const backFromSettingsBtn = document.getElementById('backFromSettingsBtn');
+      const soundToggleBtn = document.getElementById('soundToggleBtn');
+
+      const streakValueEl = document.getElementById('streakValue');
+      const streakRuleTagEl = document.getElementById('streakRuleTag');
+      const testStreak15Btn = document.getElementById('testStreak15Btn');
+      const roundNumberBadgeEl = document.getElementById('roundNumberBadge');
+      const milestoneLabelEl = document.getElementById('milestoneLabel');
+      const milestonePercentEl = document.getElementById('milestonePercent');
+      const milestoneBarEl = document.getElementById('milestoneBar');
+
+      const bestValueEl = document.getElementById('bestValue');
+      const totalPointsValueEl = document.getElementById('totalPointsValue');
+
+      const eventLogEl = document.getElementById('eventLog');
+      const lastActionPillEl = document.getElementById('lastActionPill');
+      const safeDescEl = document.getElementById('safeDesc');
+
+      const activeRoundView = document.getElementById('activeRoundView');
+      const loseView = document.getElementById('loseView');
+      const loseTitleEl = document.getElementById('loseTitle');
+      const loseReasonEl = document.getElementById('loseReason');
+
+      const starConfirmPanel = document.getElementById('starConfirmPanel');
+      const confirmStarCostBadge = document.getElementById('confirmStarCostBadge');
+      const confirmStarCostText = document.getElementById('confirmStarCostText');
+      const confirmStreakNumEl = document.getElementById('confirmStreakNum');
+      const confirmStarPayBtn = document.getElementById('confirmStarPayBtn');
+      const cancelStarPayBtn = document.getElementById('cancelStarPayBtn');
+
+      const loseActionButtons = document.getElementById('loseActionButtons');
+      const freeLifeBtn = document.getElementById('freeLifeBtn');
+      const saveStreakBtn = document.getElementById('saveStreakBtn');
+      const saveStreakBtnLabel = document.getElementById('saveStreakBtnLabel');
+      const restartBtn = document.getElementById('restartBtn');
+
+      const top5ListEl = document.getElementById('top5List');
+      const openTop30Btn = document.getElementById('openTop30Btn');
+      const backToGameBtn = document.getElementById('backToGameBtn');
+      const pinnedPlayerCardEl = document.getElementById('pinnedPlayerCard');
+      const top30ListEl = document.getElementById('top30List');
+
+      const profileSourceBadge = document.getElementById('profileSourceBadge');
+      const customNameInput = document.getElementById('customNameInput');
+      const saveNameBtn = document.getElementById('saveNameBtn');
+      const profileMetaText = document.getElementById('profileMetaText');
+
+      const currentThemeLabel = document.getElementById('currentThemeLabel');
+      const themeDarkBtn = document.getElementById('themeDarkBtn');
+      const themeLightBtn = document.getElementById('themeLightBtn');
+      const currentModeLabel = document.getElementById('currentModeLabel');
+      const modeStandardBtn = document.getElementById('modeStandardBtn');
+      const modeHardcoreBtn = document.getElementById('modeHardcoreBtn');
+      const modeDescriptionBox = document.getElementById('modeDescriptionBox');
+      const testStarsSpentBadge = document.getElementById('testStarsSpentBadge');
+      const hapticToggleInput = document.getElementById('hapticToggleInput');
+      const starCounterToggleInput = document.getElementById('starCounterToggleInput');
+
+      // Синхронизация высоты вьюпорта с Telegram WebApp
+      function updateViewportHeight() {
+        const vh = tg && tg.viewportStableHeight ? tg.viewportStableHeight : window.innerHeight;
+        document.documentElement.style.setProperty('--app-vh', `${vh}px`);
+      }
+
+      updateViewportHeight();
+      window.addEventListener('resize', updateViewportHeight);
+      if (tg) {
+        try {
+          tg.onEvent('viewportChanged', updateViewportHeight);
+        } catch (err) {
+          // Игнорируем
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...DEFAULT_STATE };
+          const parsed = JSON.parse(raw);
+          return {
+            ...DEFAULT_STATE,
+            ...parsed,
+            logs: Array.isArray(parsed.logs) && parsed.logs.length > 0 ? parsed.logs : [...DEFAULT_STATE.logs]
+          };
+        } catch (err) {
+          return { ...DEFAULT_STATE };
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          // Игнорируем ошибки хранилища
+        }
+      }
+
+      // Цена спасения в Telegram Stars: 5 Stars для серии 15–24, 10 Stars для серии 25+
+      function getStarSaveCost(streakToSave) {
+        return streakToSave >= 25 ? 10 : 5;
+      }
+
+      // Профиль игрока из Telegram initDataUnsafe.user либо локальный ввод
+      function getCurrentPlayerIdentity() {
+        if (tgUser) {
+          const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim();
+          const displayName = fullName || (tgUser.username ? `@${tgUser.username}` : 'Игрок TG');
+          return {
+            id: `tg_${tgUser.id}`,
+            name: displayName,
+            fromTelegram: true,
+            meta: tgUser.username ? `@${tgUser.username} • ID ${tgUser.id}` : `Telegram ID ${tgUser.id}`
+          };
+        }
+
+        const cleanCustom = (state.customPlayerName || '').trim() || 'Ты';
+        return {
+          id: 'current_user',
+          name: cleanCustom,
+          fromTelegram: false,
+          meta: 'Автономный режим (имя можно задать вручную)'
+        };
+      }
+
+      function getOtherPlayersForLeaderboard() {
+        if (Array.isArray(realPlayersOverride)) {
+          return realPlayersOverride;
+        }
+        return USE_MOCK_PLAYERS_FALLBACK ? MOCK_PLAYERS : [];
+      }
+
+      // Единая сортировка рейтинга: сначала лучший стрик, при равенстве — очки 💎
+      function buildSortedLeaderboard() {
+        const identity = getCurrentPlayerIdentity();
+        const others = getOtherPlayersForLeaderboard()
+          .filter((p) => String(p.id) !== identity.id)
+          .map((p) => ({
+            id: p.id,
+            name: String(p.name || 'Игрок'),
+            bestStreak: Number(p.bestStreak || 0),
+            totalPoints: Number(p.totalPoints || 0),
+            isMe: false
+          }));
+
+        const me = {
+          id: identity.id,
+          name: identity.name,
+          bestStreak: Number(state.bestStreak || 0),
+          totalPoints: Number(state.totalPoints || 0),
+          isMe: true
+        };
+
+        const combined = [...others, me];
+        combined.sort((a, b) => {
+          if (b.bestStreak !== a.bestStreak) return b.bestStreak - a.bestStreak;
+          if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+          if (a.isMe) return -1;
+          if (b.isMe) return 1;
+          return a.name.localeCompare(b.name, 'ru');
+        });
+
+        return combined.map((entry, idx) => ({
+          ...entry,
+          rank: idx + 1
+        }));
+      }
+
+      async function syncProgressToBackend() {
+        if (!API_BASE_URL) return;
+        const identity = getCurrentPlayerIdentity();
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/sync`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              initData: tg && tg.initData ? tg.initData : '',
+              playerId: identity.id,
+              name: identity.name,
+              streak: state.streak,
+              bestStreak: state.bestStreak,
+              totalPoints: state.totalPoints,
+              hardcoreMode: state.hardcoreMode
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.leaderboard)) {
+              realPlayersOverride = data.leaderboard;
+              renderLeaderboards();
+            }
+          }
+        } catch (err) {
+          // Продолжаем работу на локальном состоянии
+        }
+      }
+
+      // Оплата спасения через backend + tg.openInvoice() с тестовым фолбэком
+      async function requestStarsSave(streakToSave, starsCost) {
+        if (API_BASE_URL && tg && typeof tg.openInvoice === 'function') {
+          try {
+            const identity = getCurrentPlayerIdentity();
+            const res = await fetch(`${API_BASE_URL}/api/stars/save-invoice`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                initData: tg.initData || '',
+                playerId: identity.id,
+                streak: streakToSave,
+                stars: starsCost
+              })
+            });
+            if (res.ok) {
+              const payload = await res.json();
+              if (payload && typeof payload.invoice_url === 'string' && payload.invoice_url) {
+                return await new Promise((resolve) => {
+                  tg.openInvoice(payload.invoice_url, (status) => {
+                    resolve({ paid: status === 'paid', simulated: false });
+                  });
+                });
+              }
+            }
+          } catch (err) {
+            // Переходим на локальную симуляцию при недоступном бэкенде
+          }
+        }
+
+        return { paid: true, simulated: true };
+      }
+
+      function triggerHaptic(style) {
+        if (!state.hapticEnabled) return;
+        try {
+          if (tg && tg.HapticFeedback) {
+            if (style === 'error') {
+              tg.HapticFeedback.notificationOccurred('error');
+            } else if (style === 'success') {
+              tg.HapticFeedback.notificationOccurred('success');
+            } else {
+              tg.HapticFeedback.impactOccurred('light');
+            }
+          }
+        } catch (err) {
+          // Игнорируем вне Telegram
+        }
+      }
+
+      function playSound(kind) {
+        if (!state.soundEnabled) return;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          if (!audioCtx) {
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          if (kind === 'success') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(780, now + 0.12);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.start(now);
+            osc.stop(now + 0.15);
+          } else if (kind === 'crit') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(640, now);
+            osc.frequency.exponentialRampToValueAtTime(1080, now + 0.18);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+            osc.start(now);
+            osc.stop(now + 0.21);
+          } else if (kind === 'fail') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(95, now + 0.28);
+            gain.gain.setValueAtTime(0.13, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            osc.start(now);
+            osc.stop(now + 0.31);
+          } else if (kind === 'save') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(460, now);
+            osc.frequency.setValueAtTime(690, now + 0.08);
+            osc.frequency.setValueAtTime(920, now + 0.16);
+            gain.gain.setValueAtTime(0.13, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+            osc.start(now);
+            osc.stop(now + 0.27);
+          }
+        } catch (err) {
+          // Игнорируем блокировки аудио
+        }
+      }
+
+      function triggerFlash(className) {
+        flashLayer.className = 'flash-overlay';
+        void flashLayer.offsetWidth;
+        flashLayer.classList.add(className);
+      }
+
+      function animateShake() {
+        appShell.classList.remove('animate-shake');
+        void appShell.offsetWidth;
+        appShell.classList.add('animate-shake');
+      }
+
+      function animateStreakPop() {
+        streakValueEl.classList.remove('animate-streak-pop');
+        void streakValueEl.offsetWidth;
+        streakValueEl.classList.add('animate-streak-pop');
+      }
+
+      function addEventLog(text, tone, badge) {
+        state.logs.unshift({ text, tone, badge });
+        if (state.logs.length > 20) {
+          state.logs.length = 20;
+        }
+      }
+
+      function renderLogs() {
+        eventLogEl.innerHTML = '';
+        state.logs.slice(0, 6).forEach((item, index) => {
+          const row = document.createElement('div');
+          let rowClasses = 'bg-slate-900/80 border-slate-800 text-slate-200';
+          let badgeClasses = 'bg-slate-800 text-slate-300';
+
+          if (item.tone === 'success') {
+            rowClasses = 'bg-emerald-950/30 border-emerald-500/25 text-emerald-100';
+            badgeClasses = 'bg-emerald-500/20 text-emerald-300';
+          } else if (item.tone === 'crit') {
+            rowClasses = 'bg-fuchsia-950/30 border-fuchsia-500/30 text-fuchsia-100';
+            badgeClasses = 'bg-fuchsia-500/20 text-fuchsia-300';
+          } else if (item.tone === 'fail') {
+            rowClasses = 'bg-rose-950/35 border-rose-500/30 text-rose-100';
+            badgeClasses = 'bg-rose-500/20 text-rose-300';
+          } else if (item.tone === 'save') {
+            rowClasses = 'bg-amber-950/30 border-amber-400/30 text-amber-100';
+            badgeClasses = 'bg-amber-400/20 text-amber-300';
+          }
+
+          row.className = `rounded-xl border px-2.5 py-2 text-[11px] flex items-center justify-between gap-2 ${rowClasses} ${
+            index === 0 ? 'animate-event-in' : 'opacity-85'
+          }`;
+
+          const msgSpan = document.createElement('span');
+          msgSpan.className = 'leading-snug flex-1';
+          msgSpan.textContent = item.text;
+
+          const badgeSpan = document.createElement('span');
+          badgeSpan.className = `px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase shrink-0 ${badgeClasses}`;
+          badgeSpan.textContent = item.badge || 'ХОД';
+
+          row.appendChild(msgSpan);
+          row.appendChild(badgeSpan);
+          eventLogEl.appendChild(row);
+        });
+      }
+
+      function getMedal(rank) {
+        if (rank === 1) return '🥇';
+        if (rank === 2) return '🥈';
+        if (rank === 3) return '🥉';
+        return `#${rank}`;
+      }
+
+      function createLeaderboardRow(entry, displayRankOverride) {
+        const rankToShow = displayRankOverride || entry.rank;
+        const row = document.createElement('div');
+
+        const highlightClasses = entry.isMe
+          ? 'bg-sky-500/20 border-sky-400/60 shadow-sm shadow-sky-500/15'
+          : 'bg-slate-900/75 border-slate-800/90';
+
+        row.className = `rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-xs ${highlightClasses}`;
+
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-2.5 min-w-0';
+
+        const rankSpan = document.createElement('span');
+        rankSpan.className = `w-7 text-center font-black shrink-0 ${
+          rankToShow <= 3 ? 'text-sm' : 'text-[11px] text-slate-400'
+        }`;
+        rankSpan.textContent = getMedal(rankToShow);
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = `font-bold truncate ${entry.isMe ? 'text-sky-200' : 'text-white'}`;
+        nameSpan.textContent = entry.name;
+
+        left.appendChild(rankSpan);
+        left.appendChild(nameSpan);
+
+        if (entry.isMe) {
+          const youTag = document.createElement('span');
+          youTag.className = 'px-1.5 py-0.5 rounded-md bg-sky-400/20 text-sky-300 text-[9px] font-black uppercase shrink-0';
+          youTag.textContent = 'ВЫ';
+          left.appendChild(youTag);
+        }
+
+        const right = document.createElement('div');
+        right.className = 'flex items-center gap-2.5 shrink-0 tabular-nums';
+
+        const pointsSpan = document.createElement('span');
+        pointsSpan.className = 'text-[11px] font-bold text-emerald-300';
+        pointsSpan.textContent = `${entry.totalPoints} 💎`;
+
+        const streakSpan = document.createElement('span');
+        streakSpan.className = 'px-2 py-0.5 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/25 font-black text-xs';
+        streakSpan.textContent = `${entry.bestStreak} 🔥`;
+
+        right.appendChild(pointsSpan);
+        right.appendChild(streakSpan);
+
+        row.appendChild(left);
+        row.appendChild(right);
+        return row;
+      }
+
+      function renderLeaderboards() {
+        const identity = getCurrentPlayerIdentity();
+        const sorted = buildSortedLeaderboard();
+        const myEntry = sorted.find((item) => item.isMe) || {
+          rank: sorted.length,
+          name: identity.name,
+          bestStreak: state.bestStreak,
+          totalPoints: state.totalPoints,
+          isMe: true
+        };
+
+        // Топ-5 на главном экране
+        top5ListEl.innerHTML = '';
+        sorted.slice(0, 5).forEach((entry) => {
+          top5ListEl.appendChild(createLeaderboardRow(entry));
+        });
+
+        // Закреплённая строка игрока в окне Топ-30
+        pinnedPlayerCardEl.innerHTML = '';
+        const pinnedHeader = document.createElement('div');
+        pinnedHeader.className = 'flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-sky-300 mb-1.5';
+
+        const posLabel = document.createElement('span');
+        posLabel.textContent = `Твоя позиция: #${myEntry.rank} из ${sorted.length}`;
+
+        const hintLabel = document.createElement('span');
+        if (myEntry.rank > 30 && sorted[29]) {
+          const needStreak = Math.max(0, sorted[29].bestStreak - myEntry.bestStreak + 1);
+          hintLabel.textContent = `До топ-30: +${needStreak} к рекорду`;
+        } else {
+          hintLabel.textContent = myEntry.rank <= 5 ? 'В пятёрке лидеров!' : 'В зоне Топ-30';
+        }
+
+        pinnedHeader.appendChild(posLabel);
+        pinnedHeader.appendChild(hintLabel);
+        pinnedPlayerCardEl.appendChild(pinnedHeader);
+        pinnedPlayerCardEl.appendChild(createLeaderboardRow(myEntry));
+
+        // Список Топ-30
+        top30ListEl.innerHTML = '';
+        if (myEntry.rank <= 30) {
+          sorted.slice(0, 30).forEach((entry) => {
+            top30ListEl.appendChild(createLeaderboardRow(entry));
+          });
+        } else {
+          sorted.slice(0, 29).forEach((entry) => {
+            top30ListEl.appendChild(createLeaderboardRow(entry));
+          });
+          top30ListEl.appendChild(createLeaderboardRow(myEntry, myEntry.rank));
+        }
+      }
+
+      function renderUI() {
+        const identity = getCurrentPlayerIdentity();
+
+        // Бейдж окружения Telegram SDK vs автономный режим
+        if (isInsideTelegram) {
+          tgEnvBadge.textContent = 'Telegram';
+          tgEnvBadge.className =
+            'px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/35';
+          profileSourceBadge.textContent = 'Telegram ID';
+          customNameInput.disabled = true;
+          saveNameBtn.disabled = true;
+          customNameInput.value = identity.name;
+          profileMetaText.textContent = identity.meta;
+        } else {
+          tgEnvBadge.textContent = 'Превью';
+          tgEnvBadge.className =
+            'px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-slate-700/60 text-slate-300 border border-slate-600/60';
+          profileSourceBadge.textContent = 'Локальный';
+          customNameInput.disabled = false;
+          saveNameBtn.disabled = false;
+          if (document.activeElement !== customNameInput) {
+            customNameInput.value = state.customPlayerName || 'Ты';
+          }
+          profileMetaText.textContent = API_BASE_URL
+            ? `Подключён API: ${API_BASE_URL}`
+            : 'Автономный режим: задай имя для теста рейтинга или открой в Telegram.';
+        }
+
+        playerIdentitySubline.textContent = `Игрок: ${identity.name} • Очки 💎 — тай-брейк`;
+
+        // Тема оформления
+        document.body.classList.toggle('light-theme', Boolean(state.lightTheme));
+        currentThemeLabel.textContent = state.lightTheme ? 'Светлая' : 'Тёмная';
+
+        const activeBtnClass = 'bg-sky-500/20 border-sky-400 text-sky-200';
+        const inactiveBtnClass = 'bg-slate-900/70 border-slate-700/80 text-slate-400 hover:text-slate-200';
+
+        themeDarkBtn.className = `py-2.5 px-3 rounded-xl border text-xs font-black transition active:scale-95 ${
+          !state.lightTheme ? activeBtnClass : inactiveBtnClass
+        }`;
+        themeLightBtn.className = `py-2.5 px-3 rounded-xl border text-xs font-black transition active:scale-95 ${
+          state.lightTheme ? activeBtnClass : inactiveBtnClass
+        }`;
+
+        // Режим игры: Стандарт или Хардкор (без бесплатной жизни, x2 очков 💎)
+        if (state.hardcoreMode) {
+          modeBadgeHeader.textContent = 'Хардкор';
+          modeBadgeHeader.className =
+            'px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/35';
+          currentModeLabel.textContent = 'Хардкор (x2 💎)';
+          currentModeLabel.className = 'text-[11px] font-bold text-rose-400';
+          modeDescriptionBox.textContent =
+            'Хардкор: нет бесплатной жизни, выше шанс ловушек, но за каждый шаг начисляется x2 очков 💎.';
+          safeDescEl.textContent = 'Хардкор: выше риск срыва, но x2 очков 💎 за проход';
+        } else {
+          modeBadgeHeader.textContent = 'Стандарт';
+          modeBadgeHeader.className =
+            'px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md bg-sky-500/15 text-sky-300 border border-sky-400/25';
+          currentModeLabel.textContent = 'Стандарт (x1 💎)';
+          currentModeLabel.className = 'text-[11px] font-bold text-emerald-400';
+          modeDescriptionBox.textContent =
+            'Стандарт: есть 1 бесплатная жизнь до 14 стрика, обычные шансы ловушек и x1 очков 💎.';
+          safeDescEl.textContent = 'Надёжный шаг (85% успех), но есть редкая ловушка';
+        }
+
+        modeStandardBtn.className = `py-2.5 px-3 rounded-xl border text-xs font-black transition active:scale-95 ${
+          !state.hardcoreMode ? activeBtnClass : inactiveBtnClass
+        }`;
+        modeHardcoreBtn.className = `py-2.5 px-3 rounded-xl border text-xs font-black transition active:scale-95 ${
+          state.hardcoreMode ? 'bg-rose-500/20 border-rose-400 text-rose-200' : inactiveBtnClass
+        }`;
+
+        testStarsSpentBadge.textContent = `Тест Stars: ${state.testStarsSpent} ⭐`;
+        hapticToggleInput.checked = Boolean(state.hapticEnabled);
+        starCounterToggleInput.checked = Boolean(state.trackTestStars);
+
+        // Звук
+        soundToggleBtn.textContent = state.soundEnabled ? '🔊' : '🔇';
+
+        // Индикатор бесплатной жизни в шапке
+        const effectiveFreeLife = state.hasFreeLife && !state.hardcoreMode;
+        if (effectiveFreeLife) {
+          headerLifeCount.textContent = '1/1';
+          headerLifeBadge.className =
+            'px-2 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-extrabold flex items-center gap-1';
+        } else {
+          headerLifeCount.textContent = '0/1';
+          headerLifeBadge.className =
+            'px-2 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/70 text-slate-500 text-xs font-bold flex items-center gap-1';
+        }
+
+        // Показатели стрика, рекорда и суммы очков
+        streakValueEl.textContent = state.streak;
+        bestValueEl.textContent = state.bestStreak;
+        totalPointsValueEl.textContent = state.totalPoints;
+        roundNumberBadgeEl.textContent = `Ход #${state.roundsPlayed + 1}`;
+
+        // Тег защиты текущей серии
+        if (effectiveFreeLife && state.streak < 15) {
+          streakRuleTagEl.textContent = '❤️ Спасёт до 14 стрика';
+          streakRuleTagEl.className =
+            'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/25';
+        } else if (state.streak >= 15) {
+          const nextCost = getStarSaveCost(state.streak);
+          streakRuleTagEl.textContent = `⭐ Спасение ${nextCost} Stars`;
+          streakRuleTagEl.className =
+            'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/25';
+        } else {
+          streakRuleTagEl.textContent = state.hardcoreMode ? '💀 Режим Хардкор' : '💔 Без бесплатной жизни';
+          streakRuleTagEl.className =
+            'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+        }
+
+        // Прогресс-бар до порога 15 стрика
+        const clamped = Math.min(15, state.streak);
+        const pct = Math.round((clamped / 15) * 100);
+        milestoneBarEl.style.width = `${pct}%`;
+        milestonePercentEl.textContent = `${pct}%`;
+        if (state.streak < 15) {
+          milestoneLabelEl.textContent = `До порога Stars (15): осталось ${15 - state.streak}`;
+        } else {
+          milestoneLabelEl.textContent = `Порог 15 пройден! Спасение от ${getStarSaveCost(state.streak)} Stars ⭐`;
+        }
+
+        // Переключение между активным раундом и экраном срыва
+        if (!state.isLost) {
+          activeRoundView.classList.remove('hidden');
+          loseView.classList.add('hidden');
+          isStarConfirmOpen = false;
+        } else {
+          activeRoundView.classList.add('hidden');
+          loseView.classList.remove('hidden');
+
+          loseReasonEl.textContent = state.lastFailReason;
+          freeLifeBtn.classList.add('hidden');
+          saveStreakBtn.classList.add('hidden');
+
+          const starCost = getStarSaveCost(state.savedStreak);
+          confirmStarCostBadge.textContent = `${starCost} Stars`;
+          confirmStarCostText.textContent = `${starCost} Stars`;
+          saveStreakBtnLabel.textContent = `Спасти серию за ${starCost} Stars ⭐`;
+
+          if (!isStarConfirmOpen) {
+            starConfirmPanel.classList.add('hidden');
+            loseActionButtons.classList.remove('hidden');
+
+            if (state.savedStreak >= 15) {
+              loseTitleEl.textContent = `Сорвался на стрике ${state.savedStreak}!`;
+              saveStreakBtn.classList.remove('hidden');
+            } else if (state.savedStreak >= 1 && state.savedStreak <= 14 && effectiveFreeLife) {
+              loseTitleEl.textContent = `Срыв на серии ${state.savedStreak}!`;
+              freeLifeBtn.classList.remove('hidden');
+            } else {
+              loseTitleEl.textContent = 'Стрик сорван!';
+            }
+          } else {
+            confirmStreakNumEl.textContent = state.savedStreak;
+            starConfirmPanel.classList.remove('hidden');
+            loseActionButtons.classList.add('hidden');
+          }
+        }
+
+        renderLogs();
+        renderLeaderboards();
+      }
+
+      // Быстрая кнопка установки серии 15
+      testStreak15Btn.addEventListener('click', () => {
+        state.streak = 15;
+        state.isLost = false;
+        state.savedStreak = 0;
+        isStarConfirmOpen = false;
+        if (state.streak > state.bestStreak) {
+          state.bestStreak = state.streak;
+        }
+        const mult = state.hardcoreMode ? 2 : 1;
+        state.totalPoints += 15 * mult;
+        lastActionPillEl.textContent = '⚡ Стрик 15';
+        addEventLog('⚡ Тест: установлена серия 15! Доступно спасение за Stars.', 'save', 'ТЕСТ 15');
+        playSound('save');
+        triggerFlash('flash-star');
+        triggerHaptic('success');
+        animateStreakPop();
+        saveState();
+        renderUI();
+        syncProgressToBackend();
+      });
+
+      // Динамическая рандомизация ходов с плавающими шансами и бонусами
+      function handleMove(type) {
+        if (state.isLost) return;
+
+        state.roundsPlayed += 1;
+        let failed = false;
+        let gain = 0;
+        let message = '';
+        let badge = '';
+        let tone = 'success';
+
+        const hardcoreTrapBonus = state.hardcoreMode ? 0.12 : 0;
+        const pointsMultiplier = state.hardcoreMode ? 2 : 1;
+
+        const roundJitter = (Math.random() - 0.5) * 0.2;
+        const streakWave = Math.sin(state.streak * 1.37 + Math.random() * Math.PI) * 0.06;
+
+        if (type === 'safe') {
+          const trapChance = Math.min(0.45, Math.max(0.03, 0.15 + hardcoreTrapBonus + roundJitter + streakWave));
+          const roll = Math.random();
+          if (roll < trapChance) {
+            failed = true;
+            message = 'Ловушка сработала неожиданно! Даже спокойный шаг сорвался.';
+          } else {
+            const bonusChance = 0.14 + Math.random() * 0.1;
+            gain = roll > 1 - bonusChance ? 2 : 1;
+            tone = gain > 1 ? 'crit' : 'success';
+            badge = gain > 1 ? 'БОНУС +2' : '+1';
+            message =
+              gain > 1
+                ? '🛡 Удачный поток! Безопасный шаг принёс бонус +2 к стрику.'
+                : '🛡 Аккуратный шаг прошёл чисто: +1 к стрику.';
+          }
+        } else if (type === 'risk') {
+          const successChance = Math.min(0.68, Math.max(0.28, 0.5 - hardcoreTrapBonus * 0.6 + roundJitter + streakWave));
+          const roll = Math.random();
+          if (roll < successChance) {
+            const megaRoll = Math.random();
+            gain = megaRoll < 0.2 ? 3 : 2;
+            tone = gain === 3 ? 'crit' : 'success';
+            badge = gain === 3 ? 'РЫВОК +3' : '+2';
+            message =
+              gain === 3
+                ? '🎲 Супер-риск зашёл на максимум! Мощный рывок +3 к стрику!'
+                : '🎲 Риск сыграл! Двойной рывок: +2 к стрику.';
+          } else {
+            failed = true;
+            message = 'Риск не выдержал — серия сорвалась на ровном месте.';
+          }
+        } else if (type === 'blind') {
+          const critThreshold = Math.min(0.36, Math.max(0.14, 0.25 + (Math.random() - 0.5) * 0.18));
+          const failThreshold = Math.min(0.58, Math.max(0.22, 0.35 + hardcoreTrapBonus + roundJitter + streakWave));
+          const roll = Math.random();
+
+          if (roll < critThreshold) {
+            gain = Math.random() < 0.22 ? 4 : 3;
+            tone = 'crit';
+            badge = `КРИТ +${gain}`;
+            message = `⚡ Безумный крит вслепую! Серия взлетает на +${gain}!`;
+          } else if (roll > 1 - failThreshold) {
+            failed = true;
+            message = 'Слепой выбор попал в скрытую ловушку — стрик обнулён.';
+          } else {
+            gain = Math.random() < 0.28 ? 2 : 1;
+            tone = gain === 2 ? 'crit' : 'success';
+            badge = `+${gain}`;
+            message =
+              gain === 2
+                ? '⚡ Слепой ход оказался удачным: +2 к стрику!'
+                : '⚡ Слепой выбор обошёлся без ловушки: +1 к стрику.';
+          }
+        }
+
+        if (failed) {
+          const lost = state.streak;
+          state.savedStreak = lost;
+          state.streak = 0;
+          state.isLost = true;
+          state.lastFailReason = message;
+          lastActionPillEl.textContent = '💥 Срыв';
+
+          addEventLog(`💥 ${message} (Сгорело: ${lost})`, 'fail', 'СРЫВ');
+          playSound('fail');
+          triggerFlash('flash-fail');
+          triggerHaptic('error');
+          animateShake();
+        } else {
+          state.streak += gain;
+          state.totalPoints += gain * pointsMultiplier;
+          if (state.streak > state.bestStreak) {
+            state.bestStreak = state.streak;
+          }
+          lastActionPillEl.textContent = badge;
+
+          const ptsSuffix = pointsMultiplier > 1 ? ` (+${gain * pointsMultiplier} 💎)` : '';
+          addEventLog(`${message}${ptsSuffix} Серия: ${state.streak}`, tone, badge);
+          if (tone === 'crit') {
+            playSound('crit');
+            triggerFlash('flash-crit');
+            triggerHaptic('success');
+          } else {
+            playSound('success');
+            triggerFlash('flash-success');
+            triggerHaptic('impact');
+          }
+          animateStreakPop();
+        }
+
+        saveState();
+        renderUI();
+        syncProgressToBackend();
+      }
+
+      document.getElementById('btnSafe').addEventListener('click', () => handleMove('safe'));
+      document.getElementById('btnRisk').addEventListener('click', () => handleMove('risk'));
+      document.getElementById('btnBlind').addEventListener('click', () => handleMove('blind'));
+
+      // Бесплатная жизнь 1/1 для серий 1–14 в Стандартном режиме
+      freeLifeBtn.addEventListener('click', () => {
+        if (!state.isLost || !state.hasFreeLife || state.hardcoreMode || state.savedStreak < 1 || state.savedStreak > 14) return;
+        const restored = state.savedStreak;
+        state.hasFreeLife = false;
+        state.streak = restored;
+        state.savedStreak = 0;
+        state.isLost = false;
+        lastActionPillEl.textContent = '❤️ Спасение';
+
+        addEventLog(`❤️ Бесплатная жизнь спасла стрик ${restored}! Играем дальше.`, 'save', 'ЖИЗНЬ 1/1');
+        playSound('save');
+        triggerFlash('flash-star');
+        triggerHaptic('success');
+        animateStreakPop();
+        saveState();
+        renderUI();
+        syncProgressToBackend();
+      });
+
+      // Подтверждение и оплата спасения за Telegram Stars (5 ⭐ за 15–24, 10 ⭐ за 25+)
+      saveStreakBtn.addEventListener('click', () => {
+        if (!state.isLost || state.savedStreak < 15 || isPayingStars) return;
+        isStarConfirmOpen = true;
+        renderUI();
+      });
+
+      cancelStarPayBtn.addEventListener('click', () => {
+        if (isPayingStars) return;
+        isStarConfirmOpen = false;
+        renderUI();
+      });
+
+      confirmStarPayBtn.addEventListener('click', async () => {
+        if (!state.isLost || state.savedStreak < 15 || isPayingStars) return;
+        isPayingStars = true;
+        confirmStarPayBtn.disabled = true;
+
+        const restored = state.savedStreak;
+        const cost = getStarSaveCost(restored);
+        const paymentResult = await requestStarsSave(restored, cost);
+
+        isPayingStars = false;
+        confirmStarPayBtn.disabled = false;
+
+        if (!paymentResult.paid) {
+          addEventLog('Оплата Stars отменена или не завершена — стрик не восстановлен.', 'neutral', 'ОТМЕНА');
+          isStarConfirmOpen = false;
+          renderUI();
+          return;
+        }
+
+        if (paymentResult.simulated) {
+          state.testStarsSpent += cost;
+        }
+        state.streak = restored;
+        state.savedStreak = 0;
+        state.isLost = false;
+        isStarConfirmOpen = false;
+        lastActionPillEl.textContent = '⭐ Спасено';
+
+        const modeTag = paymentResult.simulated ? 'симуляция' : 'Telegram Stars';
+        const spentInfo =
+          paymentResult.simulated && state.trackTestStars ? ` (Всего в тесте: ${state.testStarsSpent} ⭐)` : '';
+        addEventLog(
+          `⭐ Серия ${restored} спасена за ${cost} Stars (${modeTag})${spentInfo}. Продолжаем заход!`,
+          'save',
+          `${cost} STARS`
+        );
+        playSound('save');
+        triggerFlash('flash-star');
+        triggerHaptic('success');
+        animateStreakPop();
+        saveState();
+        renderUI();
+        syncProgressToBackend();
+      });
+
+      restartBtn.addEventListener('click', () => {
+        state.streak = 0;
+        state.savedStreak = 0;
+        state.roundsPlayed = 0;
+        state.hasFreeLife = true;
+        state.isLost = false;
+        state.lastFailReason = '';
+        isStarConfirmOpen = false;
+        lastActionPillEl.textContent = 'Новый заход';
+
+        addEventLog('🔄 Новый заход! Бесплатная жизнь (1/1) восстановлена.', 'neutral', 'ЗАНОВО');
+        saveState();
+        renderUI();
+      });
+
+      saveNameBtn.addEventListener('click', () => {
+        if (tgUser) return;
+        const val = (customNameInput.value || '').trim();
+        state.customPlayerName = val || 'Ты';
+        saveState();
+        renderUI();
+      });
+
+      customNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          saveNameBtn.click();
+        }
+      });
+
+      soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        if (state.soundEnabled) playSound('success');
+        saveState();
+        renderUI();
+      });
+
+      themeDarkBtn.addEventListener('click', () => {
+        state.lightTheme = false;
+        saveState();
+        renderUI();
+      });
+
+      themeLightBtn.addEventListener('click', () => {
+        state.lightTheme = true;
+        saveState();
+        renderUI();
+      });
+
+      modeStandardBtn.addEventListener('click', () => {
+        state.hardcoreMode = false;
+        addEventLog('⚖️ Включён режим «Стандарт».', 'neutral', 'СТАНДАРТ');
+        saveState();
+        renderUI();
+      });
+
+      modeHardcoreBtn.addEventListener('click', () => {
+        state.hardcoreMode = true;
+        addEventLog('💀 Включён режим «Хардкор»: x2 очков 💎, без бесплатной жизни.', 'fail', 'ХАРДКОР');
+        saveState();
+        renderUI();
+      });
+
+      hapticToggleInput.addEventListener('change', (e) => {
+        state.hapticEnabled = Boolean(e.target.checked);
+        if (state.hapticEnabled) triggerHaptic('impact');
+        saveState();
+      });
+
+      starCounterToggleInput.addEventListener('change', (e) => {
+        state.trackTestStars = Boolean(e.target.checked);
+        saveState();
+      });
+
+      // Модальное окно «Как залить в TG»
+      openGuideBtn.addEventListener('click', () => {
+        guideModalBackdrop.classList.remove('hidden');
+      });
+
+      closeGuideBtn.addEventListener('click', () => {
+        guideModalBackdrop.classList.add('hidden');
+      });
+
+      guideModalBackdrop.addEventListener('click', (e) => {
+        if (e.target === guideModalBackdrop) {
+          guideModalBackdrop.classList.add('hidden');
+        }
+      });
+
+      // Выдвижной ящик / модалка «Топ-30 серий»
+      openTop30Btn.addEventListener('click', () => {
+        renderLeaderboards();
+        top30DrawerBackdrop.classList.remove('hidden');
+        top30ListEl.scrollTop = 0;
+      });
+
+      backToGameBtn.addEventListener('click', () => {
+        top30DrawerBackdrop.classList.add('hidden');
+      });
+
+      top30DrawerBackdrop.addEventListener('click', (e) => {
+        if (e.target === top30DrawerBackdrop) {
+          top30DrawerBackdrop.classList.add('hidden');
+        }
+      });
+
+      // Переключение между главным экраном и настройками
+      function showMainOrSettings(openSettings) {
+        top30DrawerBackdrop.classList.add('hidden');
+        if (openSettings) {
+          mainScreen.classList.add('hidden');
+          settingsScreen.classList.remove('hidden');
+          settingsScreen.scrollTop = 0;
+        } else {
+          settingsScreen.classList.add('hidden');
+          mainScreen.classList.remove('hidden');
+        }
+      }
+
+      openSettingsBtn.addEventListener('click', () => showMainOrSettings(true));
+      backFromSettingsBtn.addEventListener('click', () => showMainOrSettings(false));
+
+      renderUI();
+      syncProgressToBackend();
+    })();
+  </script>
+</body>
+</html>
